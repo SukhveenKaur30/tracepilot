@@ -1,0 +1,49 @@
+name: tracepilot
+x-demo: &demo
+  image: node:22-alpine
+  working_dir: /demo
+  volumes:
+    - ./demo:/demo:ro
+  command: ["node", "service.mjs"]
+  depends_on: [jaeger]
+services:
+  checkout:
+    <<: *demo
+    environment:
+      SERVICE: checkout
+      OTLP_URL: http://jaeger:4318/v1/traces
+    depends_on: [inventory, payments]
+  inventory:
+    <<: *demo
+    environment:
+      SERVICE: inventory
+      OTLP_URL: http://jaeger:4318/v1/traces
+  payments:
+    <<: *demo
+    environment:
+      SERVICE: payments
+      OTLP_URL: http://jaeger:4318/v1/traces
+  traffic:
+    <<: *demo
+    command: ["node", "traffic.mjs"]
+    depends_on: [checkout]
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on: [checkout]
+  jaeger:
+    image: jaegertracing/all-in-one:1.76.0
+    ports:
+      - "127.0.0.1:16686:16686"
+  app:
+    build: .
+    environment:
+      BIND_ADDR: 0.0.0.0:8080
+      PROMETHEUS_URL: http://prometheus:9090
+      PAYMENTS_URL: http://payments:8080
+      JAEGER_URL: http://jaeger:16686
+      JAEGER_PUBLIC_URL: http://localhost:16686
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on: [prometheus, jaeger, payments]
